@@ -111,17 +111,59 @@ export class HestiaTodoEntryEditor extends LitElement {
     if (changedProperties.has('hass')) {
       void this._loadItems();
     }
+    this._positionOpenOverlays();
   }
+
+  private _positionOpenOverlays(): void {
+    const suggestions = this.shadowRoot?.querySelector<HTMLElement>('.suggestions');
+    const unitMenu = this.shadowRoot?.querySelector<HTMLElement>('.unit-menu');
+    if (suggestions) this._showAndPositionPopover(suggestions, this.shadowRoot?.querySelector<HTMLElement>('.product'), 'below');
+    if (unitMenu) this._showAndPositionPopover(unitMenu, this.shadowRoot?.querySelector<HTMLElement>('.unit-trigger'), 'auto');
+  }
+
+  private _showAndPositionPopover(popover: HTMLElement, anchor: HTMLElement | null | undefined, placement: 'below' | 'auto'): void {
+    if (!anchor) return;
+    const popoverElement = popover as HTMLElement & { showPopover: () => void };
+    try {
+      if (!popover.matches(':popover-open')) popoverElement.showPopover();
+    } catch {
+      // Ignore a duplicate/open-state race during Lit rendering.
+    }
+    const rect = anchor.getBoundingClientRect();
+    const gap = 6;
+    const viewportPadding = 12;
+    const belowSpace = window.innerHeight - rect.bottom - gap - viewportPadding;
+    const aboveSpace = rect.top - gap - viewportPadding;
+    const preferAbove = placement === 'auto' && belowSpace < 180 && aboveSpace > belowSpace;
+    const availableSpace = preferAbove ? aboveSpace : belowSpace;
+    const maxHeight = Math.max(100, Math.min(260, availableSpace));
+    const height = Math.min(popover.scrollHeight || 180, maxHeight);
+    const top = preferAbove ? Math.max(viewportPadding, rect.top - height - gap) : rect.bottom + gap;
+    const width = Math.min(rect.width, window.innerWidth - viewportPadding * 2);
+    const left = Math.max(viewportPadding, Math.min(rect.left, window.innerWidth - width - viewportPadding));
+    popover.style.top = `${top}px`;
+    popover.style.left = `${left}px`;
+    popover.style.width = `${width}px`;
+    popover.style.maxHeight = `${maxHeight}px`;
+  }
+
+  private _onViewportChange = (): void => {
+    this._positionOpenOverlays();
+  };
 
   public connectedCallback(): void {
     super.connectedCallback();
     document.addEventListener('pointerdown', this._onDocumentPointerDown);
+    window.addEventListener('resize', this._onViewportChange);
+    window.addEventListener('scroll', this._onViewportChange, true);
     this._refreshTimer = window.setInterval(() => void this._loadItems(), 30_000);
   }
 
   public disconnectedCallback(): void {
     super.disconnectedCallback();
     document.removeEventListener('pointerdown', this._onDocumentPointerDown);
+    window.removeEventListener('resize', this._onViewportChange);
+    window.removeEventListener('scroll', this._onViewportChange, true);
     if (this._refreshTimer !== undefined) window.clearInterval(this._refreshTimer);
   }
 
@@ -260,7 +302,7 @@ export class HestiaTodoEntryEditor extends LitElement {
               @blur=${() => window.setTimeout(() => { this._focused = false; }, 140)}
               @keydown=${(event: KeyboardEvent) => { if (event.key === 'Enter' && this._name.trim()) { event.preventDefault(); this.shadowRoot?.querySelector<HTMLButtonElement>('.submit')?.click(); } }} />
             ${this._focused && this._name.trim() ? html`
-              <div class="suggestions" role="listbox">
+              <div class="suggestions" popover="manual" role="listbox">
                 <button class="suggestion add-suggestion" role="option" @mousedown=${(event: Event) => event.preventDefault()} @click=${this._startNew}>
                   „${this._name.trim()}“ hinzufügen
                 </button>
@@ -290,7 +332,7 @@ export class HestiaTodoEntryEditor extends LitElement {
                 <span>${this._unit}</span><span class="unit-chevron" aria-hidden="true"></span>
               </button>
               ${this._unitOpen ? html`
-                <div class="unit-menu" role="listbox" aria-label="Einheit">
+                <div class="unit-menu" popover="manual" role="listbox" aria-label="Einheit">
                   ${UNITS.map((unit) => html`
                     <button class="unit-option" type="button" role="option"
                       aria-selected=${this._unit === unit}
@@ -345,8 +387,10 @@ export class HestiaTodoEntryEditor extends LitElement {
     .unit-wrap { position: relative; min-width: 0; z-index: 1; }
     .unit-trigger { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; text-align: left; }
     .unit-chevron { width: 8px; height: 8px; flex: 0 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(-2px) rotate(45deg); opacity: .7; }
-    .unit-menu { position: absolute; z-index: 2; top: calc(100% + 6px); left: 0; right: 0; box-sizing: border-box; overflow: hidden; padding: 4px 0; border: 1px solid var(--divider-color); border-radius: 14px; background: var(--card-background-color, var(--primary-background-color)); box-shadow: var(--ha-card-box-shadow, 0 4px 16px #0003); }
+    .unit-menu { position: fixed; inset: auto; z-index: 2; margin: 0; box-sizing: border-box; overflow-y: auto; padding: 4px; border: 1px solid var(--divider-color); border-radius: 14px; background: var(--card-background-color, var(--primary-background-color)); box-shadow: var(--ha-card-box-shadow, 0 4px 16px #0003); }
     .unit-option { display: flex; box-sizing: border-box; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 14px; border: 0; border-radius: 0; background: transparent; text-align: left; cursor: pointer; }
+    .unit-option:first-child { border-radius: 10px 10px 0 0; }
+    .unit-option:last-child { border-radius: 0 0 10px 10px; }
     .unit-option + .unit-option { border-top: 1px solid var(--divider-color); }
     .unit-option:hover, .unit-option[aria-selected="true"] { background: var(--secondary-background-color); }
     .unit-check { color: var(--primary-color); font-weight: 700; }
@@ -361,7 +405,7 @@ export class HestiaTodoEntryEditor extends LitElement {
     .done-row input { width: 18px; height: 18px; accent-color: var(--primary-color); }
     .submit { min-height: 46px; border: 0; border-radius: var(--shopping-card-radius); background: var(--bubble-button-main-background-color, var(--primary-color)); color: var(--bubble-button-main-text-color, var(--text-primary-color, white)); font-weight: 600; cursor: pointer; }
     .submit:disabled { opacity: .55; cursor: wait; }
-    .suggestions { position: absolute; top: calc(100% + 6px); left: 0; right: 0; max-height: 260px; overflow-y: auto; border-radius: 16px; background: var(--card-background-color, var(--primary-background-color)); box-shadow: var(--ha-card-box-shadow, 0 4px 16px #0003); padding: 6px; }
+    .suggestions { position: fixed; inset: auto; z-index: 10; margin: 0; max-height: 260px; overflow-y: auto; box-sizing: border-box; border: 1px solid var(--divider-color); border-radius: 16px; background: var(--card-background-color, var(--primary-background-color)); box-shadow: var(--ha-card-box-shadow, 0 4px 16px #0003); padding: 6px; }
     .suggestion { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; min-height: 42px; border: 0; border-radius: 12px; background: transparent; padding: 8px 12px; text-align: left; cursor: pointer; }
     .suggestion small { color: var(--secondary-text-color); white-space: nowrap; }
     .add-suggestion { font-weight: 600; color: var(--primary-color); }
