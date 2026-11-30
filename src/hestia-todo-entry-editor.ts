@@ -117,7 +117,7 @@ export class HestiaTodoEntryEditor extends LitElement {
   private _positionOpenOverlays(): void {
     const suggestions = this.shadowRoot?.querySelector<HTMLElement>('.suggestions');
     const unitMenu = this.shadowRoot?.querySelector<HTMLElement>('.unit-menu');
-    if (suggestions) this._showAndPositionPopover(suggestions, this.shadowRoot?.querySelector<HTMLElement>('.product'), 'below');
+    if (suggestions) this._showAndPositionPopover(suggestions, this.shadowRoot?.querySelector<HTMLElement>('.product'), 'auto');
     if (unitMenu) this._showAndPositionPopover(unitMenu, this.shadowRoot?.querySelector<HTMLElement>('.unit-trigger'), 'auto');
   }
 
